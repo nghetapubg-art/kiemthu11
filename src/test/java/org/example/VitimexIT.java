@@ -20,24 +20,49 @@ class VitimexIT {
         WebDriver driver = new ChromeDriver();
         try {
             WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(120));
-            By logout = By.cssSelector("a[href*='/account/logout']");
+            System.out.println("Đang đăng ký. Giữ Chrome mở và hoàn tất xác minh nếu có.");
             driver.get(SITE + "register?cu=1");
             wait.until(visibilityOfElementLocated(By.id("last_name"))).sendKeys("Nguyen");
             driver.findElement(By.id("first_name")).sendKeys("An");
             driver.findElement(By.id("email")).sendKeys(email);
             driver.findElement(By.id("password")).sendKeys(password);
             guiForm(wait, "#create_customer");
-            wait.until(presenceOfElementLocated(logout));
-
-            driver.get(SITE + "logout");
-            wait.until(invisibilityOfElementLocated(logout));
+            if (choKetQua(wait, true)) {
+                driver.get(SITE + "logout");
+                wait.until(d -> d.findElements(LOGOUT).isEmpty());
+            }
+            System.out.println("Đang đăng nhập lại...");
             driver.get(SITE + "login?cu=1");
             wait.until(visibilityOfElementLocated(By.id("customer_email"))).sendKeys(email);
             driver.findElement(By.id("customer_password")).sendKeys(password);
             guiForm(wait, "#customer_login");
-            wait.until(presenceOfElementLocated(logout));
+            choKetQua(wait, false);
+            System.out.println("Đăng nhập thành công.");
+        } catch (NoSuchSessionException | NoSuchWindowException e) {
+            throw new AssertionError("Chrome đã đóng hoặc mất kết nối. Kiểm tra tài khoản trước khi đăng ký lại.", e);
         } finally {
             driver.quit();
+        }
+    }
+
+    private static final By LOGOUT = By.cssSelector("a[href*='/account/logout'], form[action*='/account/logout']");
+
+    static boolean choKetQua(WebDriverWait wait, boolean dangKy) {
+        String buoc = dangKy ? "Đăng ký" : "Đăng nhập";
+        String thongBao = buoc + " chưa được xác nhận. Kiểm tra email kích hoạt và xác minh trên trang.";
+        try {
+            return wait.until(d -> {
+                for (WebElement loi : d.findElements(By.cssSelector(".errors, .alert-danger, .field-error"))) {
+                    if (loi.isDisplayed() && !loi.getText().isBlank())
+                        throw new AssertionError(buoc + " thất bại. Vitimex báo " + loi.getText());
+                }
+                if (!d.findElements(LOGOUT).isEmpty()) return "daDangNhap";
+                if (dangKy && d.getCurrentUrl().contains("/account/login")
+                        && !d.findElements(By.id("customer_login")).isEmpty()) return "canDangNhap";
+                return null;
+            }).equals("daDangNhap");
+        } catch (TimeoutException e) {
+            throw new AssertionError(thongBao, e);
         }
     }
 
